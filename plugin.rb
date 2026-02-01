@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # name: digest-downgrader-counter
-# about: After a user receives their first digest email (as tracked by this plugin), if daily, switch to weekly; also keep a per-user digest counter.
-# version: 1.3.3
+# about: After a user receives their first digest email (as tracked by this plugin), if digest is DOWNGRADE_FROM_MINUTES, switch to weekly; also keep a per-user digest counter.
+# version: 1.3.5
 # authors: you
 
 after_initialize do
@@ -13,8 +13,11 @@ after_initialize do
   ENABLED = true
 
   # Digest frequency values (minutes)
-  DAILY_MINUTES  = 24 * 60      # 1440
   WEEKLY_MINUTES = 7 * 24 * 60  # 10080
+
+  # When a user's digest_after_minutes equals this value (on their first digest),
+  # downgrade it to WEEKLY_MINUTES.
+  DOWNGRADE_FROM_MINUTES = 2880
 
   # Per-user custom fields
   CF_FIRST_DIGEST_TS = "digest_first_send_timestamp" # ISO8601 UTC string
@@ -68,13 +71,13 @@ after_initialize do
           u.custom_fields = fields
           u.save_custom_fields(true)
 
-          # 3) On first digest only, if user is DAILY => switch to WEEKLY
-          if is_first_digest_for_plugin && uo.digest_after_minutes.to_i == DAILY_MINUTES
+          # 3) On first digest only, if digest is DOWNGRADE_FROM_MINUTES => switch to WEEKLY
+          if is_first_digest_for_plugin && uo.digest_after_minutes.to_i == DOWNGRADE_FROM_MINUTES
             uo.update!(digest_after_minutes: WEEKLY_MINUTES)
 
             if defined?(LOG_ACTIONS) && LOG_ACTIONS
               Rails.logger.info(
-                "[digest-downgrader-counter] user_id=#{u.id} daily->weekly after first digest; digest_sent_counter=#{new_count}"
+                "[digest-downgrader-counter] user_id=#{u.id} #{DOWNGRADE_FROM_MINUTES}->#{WEEKLY_MINUTES} after first digest; digest_sent_counter=#{new_count}"
               )
             end
           else
